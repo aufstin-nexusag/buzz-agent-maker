@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 const dir = join(homedir(), ".buzz-agent-maker");
 const AGENT_ALLOW = new Set(["ToolSearch", "mcp__buzz__mcp_tools", "mcp__buzz__mcp_call", "mcp__buzz__send", "mcp__buzz__reply_in_subthread"]);
-const MAKER_ALLOW = new Set(["ToolSearch", "mcp__buzz__maker_list", "mcp__buzz__maker_propose", "mcp__buzz__maker_apply", "mcp__buzz__send", "mcp__buzz__reply_in_subthread", "mcp__buzz__member_add", "mcp__buzz__member_list", "mcp__buzz__channel_list"]);
+const MAKER_ALLOW = new Set(["ToolSearch", "mcp__buzz__maker_list", "mcp__buzz__maker_describe", "mcp__buzz__maker_propose", "mcp__buzz__maker_apply", "mcp__buzz__send", "mcp__buzz__reply_in_subthread", "mcp__buzz__member_add", "mcp__buzz__member_list", "mcp__buzz__channel_list"]);
 const FILE_KEYS = /^(path|paths|file|files|filepath|filename|attachment|attachments|image|images|dir|directory|cwd)$/i;
 
 const namesFile = (v, d = 0) => !!v && typeof v === "object" && d <= 6 && Object.entries(v).some(([k, inner]) => FILE_KEYS.test(k) || namesFile(inner, d + 1));

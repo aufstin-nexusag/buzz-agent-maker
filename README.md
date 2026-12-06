@@ -1,22 +1,24 @@
 # Agent Maker for Buzz
 
-A [Buzz](https://github.com/block/buzz-app) plugin that lets a community's admins make, edit, pause and retire the
+A [Buzz](https://github.com/block/buzz-app) plugin that lets a community's admins, owners and named editors make, edit, pause and retire the
 agents a host computer runs, from their own Buzz, by asking one agent: the **Agent Maker**.
 
 Buzz lets only the computer holding an agent's key change that agent. With a shared host (a spare computer that
 runs the team's agents under one account), that means someone has to sit at that computer for every change. With
 this plugin installed in the host's Buzz:
 
-- An admin @mentions the Agent Maker in a channel: "make an agent called Weekly digest that ...; anyone may wake
+- Ask how any hosted agent works, including the Maker itself. The Maker uses `maker_describe` to explain it.
+  Authorized members can change other hosted agents by chat, with no git.
+- An authorized member @mentions the Agent Maker in a channel: "make an agent called Weekly digest that ...; anyone may wake
   it". The Maker drafts the change and shows it back with a code.
-- The same admin replies in the thread `@Agent Maker confirm <code>`. Only then is the change made, through Buzz's
+- The same person replies in the thread `@Agent Maker confirm <code>`. Only then is the change made, through Buzz's
   own agents service on the host, so the result is an ordinary Buzz agent.
 - The Maker adds the new agent to the channel. People on its wake list can now @mention it.
 
 ## What it guarantees
 
-- **Admins only.** The Agent Maker is woken only by community admins and owners, read from the relay-signed member
-  roster. The maker tools refuse any other agent, and refuse a request whose message is not an admin's.
+- **Admins, owners and named editors.** The Maker accepts changes from community admins and owners, and from
+  people the host names as editors who appear on the relay-signed roster. Only the Maker can call its tools.
 - **Confirmed by the asker, checked by code.** The plugin reads the confirming message from the relay itself: same
   person, same thread, after the proposal, within 30 minutes, the exact code, once. The model's word is never
   enough.
@@ -45,7 +47,9 @@ example a Claude subscription harness plugin; its type key goes in `agentType`).
 1. Copy this repository to the host. In `plugin/manifest.json`, replace `REPLACE_WITH_ABSOLUTE_PATH` with the
    folder's absolute path, and set or remove `networkOrigins`.
 2. Make `~/.buzz-agent-maker/`, copy `config.example.json` there as `config.json`, set `agentType`, and copy
-   `maker-instructions.example.md` there as `maker-instructions.md`.
+   `maker-instructions.example.md` there as `maker-instructions.md`. In `editors`, list 64-hex member pubkeys or objects with a
+   `pubkey` and optional `name`. Set `syncInstructions` to `true` to keep the Maker's own instructions in sync
+   with that file when the plugin starts or the relay or agent state updates.
 3. Point the host's agents at the tool lock: in the Claude config they use, add `settings.example.json`'s deny list
    and hook (with the gate's absolute path).
 4. In the host's Buzz: Settings, Plugins, Manage plugins, Add, Browse, and pick the `plugin` folder. With
@@ -68,7 +72,7 @@ Changing the plugin's files later takes effect after Settings, Plugins, the plug
 
 - Buzz's agents service is used directly; Buzz marks parts of the agent plugin API as subject to change. Check a new
   Buzz release before updating the host.
-- Pending proposals live in memory: a Buzz restart drops them, and the admin asks again.
+- Pending proposals live in memory: a Buzz restart drops them, and the asker asks again.
 - An agent's wake list cannot be wider than the community: the community admits by invite.
 
 ## License

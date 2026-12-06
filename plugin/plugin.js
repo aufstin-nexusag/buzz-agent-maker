@@ -3,11 +3,11 @@
 // plugins/black4, "member mentions"), Apache-2.0; see NOTICE.
 //
 // Buzz lets only the computer holding an agent's key change that agent. Install this plugin in the Buzz of the
-// computer that hosts your shared agents, and the community's admins can make and change those agents from their
+// computer that hosts your shared agents, and the community's admins, owners and named editors can make and change those agents from their
 // own Buzz by asking one agent, the Agent Maker:
-// - Only community admins and owners (the relay-signed member roster) wake the Agent Maker, and only the Agent
+// - Only community admins, owners and roster members named as editors wake the Agent Maker, and only the Agent
 //   Maker may use the maker tools.
-// - Nothing changes until the admin who asked replies "confirm <code>" in the same thread. The plugin reads that
+// - Nothing changes until the person who asked replies "confirm <code>" in the same thread. The plugin reads that
 //   reply from the relay itself; the model's word is never enough.
 // - Agents are made, saved and deleted through Buzz's own agents service on this computer.
 // - Buzz starts an agent's turn only for its owner's mentions; this plugin also wakes each made agent for the
@@ -45,10 +45,19 @@ export function rosterRoles(event, relayAuthor) {
   return roles;
 }
 
-/** "" when `event` is the asking admin's confirmation of `proposal`, else why not. */
+export function mayChange(role, pubkey, editors) {
+  if (role === "admin" || role === "owner") return role;
+  if (!role || typeof pubkey !== "string" || !HEX64.test(pubkey.toLowerCase()) || !Array.isArray(editors)) return "";
+  return editors.some((entry) => {
+    const key = typeof entry === "string" ? entry : entry?.pubkey;
+    return typeof key === "string" && key.toLowerCase() === pubkey.toLowerCase();
+  }) ? "editor" : "";
+}
+
+/** "" when `event` is the asker's confirmation of `proposal`, else why not. */
 export function confirms(event, proposal, nowS = Math.floor(Date.now() / 1000)) {
   if (!event || !proposal || event.kind !== 9) return "That message is not a chat message.";
-  if (event.pubkey !== proposal.asker) return "Only the admin who asked can confirm it.";
+  if (event.pubkey !== proposal.asker) return "Only the person who asked can confirm it.";
   if (!new RegExp(`\\bconfirm\\s+${proposal.code}\\b`, "i").test(String(event.content ?? ""))) return `That message does not say "confirm ${proposal.code}".`;
   if ((event.created_at ?? 0) < proposal.at) return "That confirmation is older than the proposal.";
   if (threadRoot(event) !== proposal.root) return "The confirmation must be in the thread where the change was asked for.";
@@ -194,10 +203,10 @@ export function apply(ctx) {
     if (!maker || !caller || caller.pubkey !== maker.pubkey) throw new Error("Only the Agent Maker may use the maker tools.");
     return maker;
   };
-  const findAgent = (spec, maker) => {
+  const findAgent = (spec, maker, includeMaker = false) => {
     const low = String(spec ?? "").trim().toLowerCase();
-    if (!low) throw new Error("Name the agent to change.");
-    const hit = hostAgents().filter((a) => a.pubkey !== maker.pubkey && (a.pubkey === low || (low.length >= 8 && a.pubkey.startsWith(low)) || a.name.toLowerCase() === low));
+    if (!low) throw new Error("Give the agent name or pubkey.");
+    const hit = hostAgents().filter((a) => (includeMaker || a.pubkey !== maker.pubkey) && (a.pubkey === low || (low.length >= 8 && a.pubkey.startsWith(low)) || a.name.toLowerCase() === low));
     if (hit.length !== 1) throw new Error(`"${spec}" matches ${hit.length} of this host's agents (the Agent Maker itself is changed only on the host).`);
     return hit[0];
   };
@@ -212,6 +221,15 @@ export function apply(ctx) {
   };
 
   // ---- maker tools -------------------------------------------------------------------------------
+  const agentRow = (a, maker, rules, limit) => ({
+    name: a.name,
+    pubkey: a.pubkey,
+    type: a.type,
+    model: a.config?.model ?? "",
+    effort: a.config?.effort ?? "",
+    instructions: limit ? ownText(a.config?.instructions).slice(0, limit) : String(a.config?.instructions ?? ""),
+    wake: a.pubkey === maker.pubkey ? "community owners, admins and named editors (this is the Agent Maker)" : rules.agents?.[a.pubkey]?.paused ? "paused: nobody but its owner" : describeWake(wakeOf(rules.agents?.[a.pubkey])),
+  });
   ctx.agents.addTool({
     name: "maker_list",
     description: "Agent Maker only: list this host's agents with their settings (model, effort, instructions, who may wake them, paused).",
@@ -220,26 +238,39 @@ export function apply(ctx) {
       const maker = await requireMaker(client);
       const rules = await wakeRules(true);
       return JSON.stringify({
-        agents: hostAgents().map((a) => ({
-          name: a.name,
-          pubkey: a.pubkey,
-          type: a.type,
-          model: a.config?.model ?? "",
-          effort: a.config?.effort ?? "",
-          instructions: ownText(a.config?.instructions).slice(0, 1500),
-          wake: a.pubkey === maker.pubkey ? "community admins (this is the Agent Maker)" : rules.agents?.[a.pubkey]?.paused ? "paused" : describeWake(wakeOf(rules.agents?.[a.pubkey])),
-        })),
+        agents: hostAgents().map((a) => agentRow(a, maker, rules, 1500)),
+      });
+    },
+  });
+
+  ctx.agents.addTool({
+    name: "maker_describe",
+    description: "Agent Maker only: explain a hosted agent's instructions, settings, wake rules, tools and how to change it. Read only.",
+    inputSchema: { type: "object", properties: { agent: { type: "string" } }, required: ["agent"] },
+    call: async (client, context, args) => {
+      const maker = await requireMaker(client);
+      const a = findAgent(args.agent, maker, true);
+      const rules = await wakeRules(true);
+      const isMaker = a.pubkey === maker.pubkey;
+      return JSON.stringify({
+        ...agentRow(a, maker, rules),
+        paused: !isMaker && Boolean(rules.agents?.[a.pubkey]?.paused),
+        buzzTools: isMaker
+          ? ["ToolSearch", "maker_list", "maker_describe", "maker_propose", "maker_apply", "send", "reply_in_subthread", "member_add", "member_list", "channel_list"]
+          : ["ToolSearch", "mcp_tools", "mcp_call", "send", "reply_in_subthread"],
+        cannot: isMaker ? "No shell, files or web. It cannot change itself and changes other agents only after the asker confirms." : "No shell, files or web. It cannot change itself or other agents.",
+        howToChange: isMaker ? "Change the Agent Maker on the host. With syncInstructions enabled, its instructions follow maker-instructions.md in the config folder." : "Ask the Agent Maker in chat to edit its name, instructions, model, effort or who may wake it, or to pause, resume or retire it. Confirm the proposal code in the same thread. The host logs the change and how to undo it.",
       });
     },
   });
 
   ctx.agents.addTool({
     name: "maker_propose",
-    description: "Agent Maker only: draft a change asked for by a community admin (create, edit, pause, resume, retire). Nothing changes: it returns the change and a code the same admin must confirm in this thread. Pass the admin's message id from your wake note as request_message.",
+    description: "Agent Maker only: draft a change asked for by an admin, owner or named editor (create, edit, pause, resume, retire). Nothing changes: it returns the change and a code the asker must confirm in this thread. Pass the asker's message id from your wake note as request_message.",
     inputSchema: {
       type: "object",
       properties: {
-        request_message: { type: "string", description: "The id of the admin's message (64 hex, from your wake note)." },
+        request_message: { type: "string", description: "The id of the asker's message (64 hex, from your wake note)." },
         action: { type: "string", enum: ["create", "edit", "pause", "resume", "retire"] },
         agent: { type: "string", description: "edit, pause, resume, retire: the agent's name or pubkey." },
         name: { type: "string", description: "create: the new agent's name; edit: a new name." },
@@ -257,7 +288,7 @@ export function apply(ctx) {
       const request = await readEvent(args.request_message);
       const role = (await roles()).get(request.pubkey);
       if (request.kind !== 9 || !(request.tags ?? []).some((t) => t[0] === "p" && t[1] === maker.pubkey)) throw new Error("request_message must be the message that @mentioned you.");
-      if (role !== "admin" && role !== "owner") throw new Error("Only community admins may change this host's agents.");
+      if (!mayChange(role, request.pubkey, s.editors)) throw new Error("Only community admins, owners and named editors may change this host's agents.");
       const askerName = nameOf(c.session, request.pubkey);
       const action = String(args.action ?? "");
       const rules = await wakeRules(true);
@@ -332,10 +363,10 @@ export function apply(ctx) {
 
   ctx.agents.addTool({
     name: "maker_apply",
-    description: 'Agent Maker only: carry out a proposed change once the admin who asked has replied "confirm <code>" in the same thread. Pass that reply\'s message id as confirm_message.',
+    description: 'Agent Maker only: carry out a proposed change once the person who asked has replied "confirm <code>" in the same thread. Pass that reply\'s message id as confirm_message.',
     inputSchema: {
       type: "object",
-      properties: { code: { type: "string" }, confirm_message: { type: "string", description: "The id of the admin's confirming message (64 hex)." } },
+      properties: { code: { type: "string" }, confirm_message: { type: "string", description: "The id of the asker's confirming message (64 hex)." } },
       required: ["code", "confirm_message"],
     },
     call: async (client, context, args) => {
@@ -347,7 +378,7 @@ export function apply(ctx) {
       const problem = confirms(await readEvent(args.confirm_message), proposal);
       if (problem) throw new Error(problem);
       const role = (await roles()).get(proposal.asker);
-      if (role !== "admin" && role !== "owner") throw new Error("The asker is no longer a community admin.");
+      if (!mayChange(role, proposal.asker, s.editors)) throw new Error("The asker is no longer allowed to make changes.");
       pending.delete(code);
       const ch = proposal.change;
       const who = { asker: proposal.askerName, askerPubkey: proposal.asker, code };
@@ -443,13 +474,15 @@ export function apply(ctx) {
     view = undefined;
     watching = "";
   };
+  const makerInstructions = async () => decoder.decode(await ctx.host.readFile("~/.buzz-agent-maker/maker-instructions.md"));
+  let syncingInstructions = false;
   const bootstrap = async () => {
     const s = await settings();
     if (!s.bootstrap || bootstrapping || !s.agentType) return;
     if (hostAgents().some((a) => a.name === (s.makerName ?? "Agent Maker"))) return;
     bootstrapping = true;
     try {
-      const text = decoder.decode(await ctx.host.readFile("~/.buzz-agent-maker/maker-instructions.md"));
+      const text = await makerInstructions();
       const agent = await ctx.agents.create({ type: s.agentType, name: s.makerName ?? "Agent Maker", config: { instructions: text, model: s.makerModel ?? s.defaultModel ?? "opus", effort: s.makerEffort ?? "high" } });
       await hostOp({ op: "set-maker", pubkey: agent.pubkey, name: agent.name });
     } catch (error) {
@@ -469,6 +502,19 @@ export function apply(ctx) {
     void (async () => {
       await bootstrap();
       const maker = await makerOf().catch(() => undefined);
+      if (maker && (await settings()).syncInstructions === true && !syncingInstructions) {
+        syncingInstructions = true;
+        try {
+          const text = (await makerInstructions()).trim();
+          if (text && text !== String(maker.config?.instructions ?? "").trim()) {
+            await ctx.agents.save(maker.key, { config: { ...maker.config, instructions: text } });
+          }
+        } catch (error) {
+          console.warn(`[agentmaker] instructions sync: ${error?.message ?? error}`);
+        } finally {
+          syncingInstructions = false;
+        }
+      }
       const agents = hostAgents();
       const pubkeys = agents.map((a) => a.pubkey).sort();
       const key = `${c.scope}:${c.generation}:${maker?.pubkey ?? ""}:${pubkeys.join(",")}`;
@@ -488,18 +534,18 @@ export function apply(ctx) {
           if (homes.length !== 1) continue;
           const mentioned = new Set((event.tags ?? []).filter((t) => t[0] === "p").map((t) => t[1]));
           const author = String(event.pubkey).toLowerCase();
-          void Promise.all([roles(), wakeRules()]).then(([r, rules]) => {
+          void Promise.all([roles(), wakeRules(), settings()]).then(([r, rules, cfg]) => {
             const who = nameOf(session, event.pubkey);
             const content = String(event.content ?? "").slice(0, QUOTE_LIMIT);
             for (const agent of agents.filter((a) => mentioned.has(a.pubkey))) {
               const isMaker = maker && agent.pubkey === maker.pubkey;
-              const role = r.get(author);
-              if (isMaker ? role !== "admin" && role !== "owner" : !mayWake(rules, agent.pubkey, author)) continue;
+              const access = mayChange(r.get(author), author, cfg.editors);
+              if (isMaker ? !access : !mayWake(rules, agent.pubkey, author)) continue;
               ctx.agents.wake(agent.key, {
                 channel: homes[0][1],
                 root: threadRoot(event),
                 text: isMaker
-                  ? `${who} (nostr:${event.pubkey}), a community ${role}, @mentioned you in this thread (message ${event.id}).\nUse ${event.id} as request_message for maker_propose, or as confirm_message for maker_apply if it confirms a code.\nTheir message:\n${content}`
+                  ? `${who} (nostr:${event.pubkey}), ${access === "editor" ? "a named editor" : `a community ${access}`}, @mentioned you in this thread (message ${event.id}).\nUse ${event.id} as request_message for maker_propose, or as confirm_message for maker_apply if it confirms a code.\nTheir message:\n${content}`
                   : `${who} (nostr:${event.pubkey}), a member this host lets reach you, @mentioned you in this thread (message ${event.id}). Answer them in this thread the way you would answer your owner.\nTheir message:\n${content}`,
               });
             }

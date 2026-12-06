@@ -9,6 +9,8 @@
   "defaultEffort": "high",
   "models": "^(opus|sonnet|haiku)$",
   "hostNote": "you are {name}, an agent hosted on this team's shared computer. Answer in text, in the thread you were asked in.",
+  "syncInstructions": false,
+  "editors": [],
   "admins": [],
   "mcp": { "url": "", "keyEnv": "" }
 }

@@ -326,7 +326,7 @@ export function apply(ctx) {
       for (const [code, p] of pending) if (Math.floor(Date.now() / 1000) - p.at > PROPOSAL_TTL_S) pending.delete(code);
       const code = newCode();
       pending.set(code, { code, asker: request.pubkey, askerName, root: threadRoot(request), channel: context?.channel, at: request.created_at, change });
-      return [`Proposed change ${code}, for ${askerName}:`, ...lines.map((l) => `- ${l}`), `Nothing has changed yet. Ask ${askerName} to reply in this thread: @${maker.name} confirm ${code}`, "The code works once, for 30 minutes, and only from them."].join("\n");
+      return [`Proposed change ${code}, for ${askerName}:`, ...lines.map((l) => `- ${l}`), `Nothing has changed yet. Ask ${askerName} to reply in this thread by mentioning ${maker.name}, followed by: confirm ${code}. Do not write the mention yourself (Buzz refuses a self-mention); if it is too long for everyone, send it as details with a one-line brief.`, "The code works once, for 30 minutes, and only from them."].join("\n");
     },
   });
 

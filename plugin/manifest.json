@@ -1,0 +1,25 @@
+{
+  "id": "agentmaker.host",
+  "name": "Agent Maker",
+  "apiVersion": 1,
+  "description": "Lets a Buzz community's admins make, edit, pause and retire the agents a host computer runs, from their own Buzz, through one Agent Maker agent. Every change is confirmed by the asking admin in the thread. Optional: a generic MCP server for the agents it makes.",
+  "host": {
+    "commands": [
+      {
+        "id": "maker-host",
+        "program": "node",
+        "args": ["REPLACE_WITH_ABSOLUTE_PATH/host/maker-host.mjs"],
+        "maxInputBytes": 65536,
+        "maxOutputBytes": 262144
+      },
+      {
+        "id": "mcp-key",
+        "program": "node",
+        "args": ["REPLACE_WITH_ABSOLUTE_PATH/host/mcp-key.mjs"],
+        "maxInputBytes": 200
+      }
+    ],
+    "networkOrigins": ["https://REPLACE_WITH_YOUR_MCP_ORIGIN"],
+    "files": true
+  }
+}

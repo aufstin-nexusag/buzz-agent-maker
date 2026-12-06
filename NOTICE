@@ -1,0 +1,10 @@
+Agent Maker for Buzz
+Copyright 2026 the buzz-agent-maker authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The member-mention relay in plugin/plugin.js follows the pattern of the "member mentions" relay in Black 4's Buzz
+plugins (https://github.com/joeyblack4/black4-buzz, plugins/black4), licensed under the Apache License, Version 2.0.
+No code was copied verbatim.
+
+Buzz is a project of Block, Inc. (https://github.com/block/buzz-app). This project is not affiliated with Block.

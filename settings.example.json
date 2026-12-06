@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": ["Bash", "PowerShell", "Read", "Write", "Edit", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch", "Task", "Agent"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "node /ABSOLUTE/PATH/TO/buzz-agent-maker/gate/tool-gate.mjs" }] }
+    ]
+  }
+}
